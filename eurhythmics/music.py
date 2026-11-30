@@ -16,6 +16,9 @@ class Pattern:
     name: str
     notes: tuple[int, ...]
     triplet: bool = False
+    family: str = "binary"
+    # Note indices that start a new secondary (sixteenth-note) beam.
+    secondary_breaks: tuple[int, ...] = ()
 
     @property
     def ticks(self):
@@ -43,6 +46,38 @@ PATTERNS = (
     Pattern("3-s-de", 3, "Sixteenth + dotted eighth", (3, 9)),
 )
 
+# Ordinary eighth notes divide a dotted-quarter beat into three equal parts.
+TERNARY_PATTERNS = (
+    Pattern("t1-dh", 1, "Dotted half note", (36,), family="ternary"),
+    Pattern("t1-dq", 1, "Dotted quarter", (18,), family="ternary"),
+    Pattern("t1-eee", 1, "Three eighths (not a triplet)", (6, 6, 6), family="ternary"),
+    Pattern("t1-q-e", 1, "Quarter + eighth", (12, 6), family="ternary"),
+    Pattern("t1-e-q", 1, "Eighth + quarter", (6, 12), family="ternary"),
+    Pattern("t1-ss-ee", 1, "Two sixteenths + two eighths", (3, 3, 6, 6), family="ternary"),
+    Pattern("t1-e-ss-e", 1, "Eighth + two sixteenths + eighth", (6, 3, 3, 6), family="ternary"),
+    Pattern("t1-ee-ss", 1, "Two eighths + two sixteenths", (6, 6, 3, 3), family="ternary"),
+    Pattern("t1-e-ssss", 1, "Eighth + four sixteenths", (6, 3, 3, 3, 3), family="ternary"),
+    Pattern("t1-ssss-e", 1, "Four sixteenths + eighth", (3, 3, 3, 3, 6), family="ternary"),
+    Pattern("t1-ss-e-ss", 1, "Two sixteenths + eighth + two sixteenths", (3, 3, 6, 3, 3), family="ternary"),
+    Pattern("t1-sixteenths", 1, "Six sixteenths", (3, 3, 3, 3, 3, 3), family="ternary"),
+    Pattern("t1-q-ss", 1, "Quarter + two sixteenths", (12, 3, 3), family="ternary"),
+    Pattern("t1-ss-q", 1, "Two sixteenths + quarter", (3, 3, 12), family="ternary"),
+    Pattern("t2-de-s-e", 2, "Dotted eighth + sixteenth + eighth", (9, 3, 6), family="ternary"),
+    Pattern("t2-de-s-ss", 2, "Dotted eighth + sixteenth + two sixteenths", (9, 3, 3, 3), family="ternary", secondary_breaks=(2,)),
+    Pattern("t2-e-de-s", 2, "Eighth + dotted eighth + sixteenth", (6, 9, 3), family="ternary"),
+    Pattern("t2-ss-de-s", 2, "Two sixteenths + dotted eighth + sixteenth", (3, 3, 9, 3), family="ternary"),
+    Pattern("t2-s-de-e", 2, "Sixteenth + dotted eighth + eighth", (3, 9, 6), family="ternary"),
+    Pattern("t2-s-de-ss", 2, "Sixteenth + dotted eighth + two sixteenths", (3, 9, 3, 3), family="ternary"),
+    Pattern("t2-e-s-de", 2, "Eighth + sixteenth + dotted eighth", (6, 3, 9), family="ternary"),
+    Pattern("t2-ss-s-de", 2, "Two sixteenths + sixteenth + dotted eighth", (3, 3, 3, 9), family="ternary", secondary_breaks=(2,)),
+    Pattern("t2-s-e-s-e", 2, "Sixteenth + eighth + sixteenth + eighth", (3, 6, 3, 6), family="ternary"),
+    Pattern("t2-s-e-s-ss", 2, "Sixteenth + eighth + sixteenth + two sixteenths", (3, 6, 3, 3, 3), family="ternary", secondary_breaks=(3,)),
+    Pattern("t2-e-s-e-s", 2, "Eighth + sixteenth + eighth + sixteenth", (6, 3, 6, 3), family="ternary"),
+    Pattern("t2-ss-s-e-s", 2, "Two sixteenths + sixteenth + eighth + sixteenth", (3, 3, 3, 6, 3), family="ternary", secondary_breaks=(2,)),
+    Pattern("t2-s-ee-s", 2, "Sixteenth + two eighths + sixteenth", (3, 6, 6, 3), family="ternary"),
+)
+ALL_PATTERNS = PATTERNS + TERNARY_PATTERNS
+
 
 @dataclass(frozen=True)
 class Meter:
@@ -56,7 +91,7 @@ class Meter:
     @property
     def pulse_ticks(self):
         # BPM always measures quarter notes. Compound meters click dotted quarters.
-        if self.denominator == 8 and self.numerator >= 6 and self.numerator % 3 == 0:
+        if self.denominator == 8 and self.numerator >= 3 and self.numerator % 3 == 0:
             return 18
         return 48 // self.denominator
 
@@ -118,6 +153,7 @@ class Note:
     diatonic: int = 34  # B4
     triplet: bool = False
     tie_next: bool = False
+    secondary_break: bool = False
 
 
 @dataclass(frozen=True)
@@ -137,6 +173,11 @@ def fill_options(patterns, meter):
     """Return a reachability table, avoiding greedy dead ends and recursion."""
     if not patterns:
         raise ValueError("Choose at least one rhythm before starting.")
+    families = {p.family for p in patterns}
+    if len(families) != 1:
+        raise ValueError("Choose either binary or ternary rhythms; they cannot be mixed.")
+    if "ternary" in families and (meter.denominator != 8 or meter.numerator % 3 != 0):
+        raise ValueError("Ternary rhythms require 3/8, 6/8, 9/8, or 12/8 time.")
     reachable = [False] * (meter.ticks + 1)
     reachable[0] = True
     for total in range(1, meter.ticks + 1):
@@ -166,11 +207,12 @@ def generate(patterns, meter, bars, bpm, ties=False, melodic=False, rng=None):
             pattern = rng.choice(choices)
             if notes:
                 boundaries.append(len(notes) - 1)
-            for duration in pattern.notes:
+            for index, duration in enumerate(pattern.notes):
                 pitch_index = max(0, min(len(pitches) - 1, pitch_index + rng.choice((-2, -1, 0, 1, 2))))
                 midi, diatonic = pitches[pitch_index]
                 notes.append(Note(bar * meter.ticks + meter.ticks - remaining,
-                                  duration, bar, unit, midi, diatonic, pattern.triplet))
+                                  duration, bar, unit, midi, diatonic, pattern.triplet,
+                                  secondary_break=index in pattern.secondary_breaks))
                 remaining -= duration
             unit += 1
     if ties and boundaries:

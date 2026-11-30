@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import (
     QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from .music import PATTERNS, Meter, fill_options, generate
+from .music import ALL_PATTERNS, Meter, fill_options, generate
 from .notation import RhythmPreview, ScoreWidget
 from .playback import Playback
 
@@ -80,7 +80,7 @@ class MainWindow(QMainWindow):
         self.revealed = False
         self.make_setup()
         self.make_practice()
-        self.statusBar().showMessage("Select rhythms from the three binary lists to begin.")
+        self.statusBar().showMessage("Choose binary or ternary rhythms to begin.")
 
     def make_setup(self):
         scroll = QScrollArea()
@@ -132,9 +132,15 @@ class MainWindow(QMainWindow):
         self.ties = QCheckBox("Include ties between rhythm units (including across barlines)")
         self.count_in = QCheckBox("One-bar count-in before playback")
         self.count_in.setChecked(True)
-        grid.addWidget(self.ties, 2, 0, 1, 4)
-        grid.addWidget(self.count_in, 3, 0, 1, 4)
-        grid.addWidget(label("Tempo always means quarter notes per minute. In compound meters, the metronome clicks dotted quarters.", "subtitle"), 4, 0, 1, 4)
+        self.family = QComboBox()
+        self.family.addItems(["Binary", "Ternary"])
+        self.active_family = "binary"
+        self.family_meters = {"binary": (4, 4), "ternary": (6, 8)}
+        grid.addWidget(QLabel("Rhythm family"), 2, 0)
+        grid.addWidget(self.family, 2, 1, 1, 3)
+        grid.addWidget(self.ties, 3, 0, 1, 4)
+        grid.addWidget(self.count_in, 4, 0, 1, 4)
+        grid.addWidget(label("Tempo always means quarter notes per minute. In 3/8, 6/8, 9/8, and 12/8, the metronome clicks dotted quarters.", "subtitle"), 5, 0, 1, 4)
         layout.addWidget(settings)
         row = QHBoxLayout()
         row.addWidget(label("Choose your rhythms", "eyebrow"))
@@ -143,30 +149,43 @@ class MainWindow(QMainWindow):
         row.addWidget(button("Clear all", lambda: self.select_all(False)))
         layout.addLayout(row)
         columns = QHBoxLayout()
+        ternary_lists = QVBoxLayout()
         self.checks = {}
-        for group in (1, 2, 3):
-            patterns = [p for p in PATTERNS if p.group == group]
-            box = QGroupBox(f"Binary List {group} · {len(patterns)} patterns")
+        self.list_boxes = []
+        for family, group in (("binary", 1), ("binary", 2), ("binary", 3), ("ternary", 1), ("ternary", 2)):
+            patterns = [p for p in ALL_PATTERNS if p.family == family and p.group == group]
+            box = QGroupBox(f"{family.title()} List {group} · {len(patterns)} patterns")
             box_layout = QVBoxLayout(box)
             select = QCheckBox("Include this whole list")
             select.setChecked(True)
-            select.clicked.connect(lambda checked, g=group: self.select_group(g, checked))
+            select.clicked.connect(lambda checked, g=group, f=family: self.select_group(g, checked, f))
             box_layout.addWidget(select)
-            for pattern in patterns:
+            pattern_grid = QGridLayout()
+            box_layout.addLayout(pattern_grid)
+            for index, pattern in enumerate(patterns):
                 check = QCheckBox(pattern.name)
                 check.setChecked(True)
                 check.setToolTip(pattern.name)
                 # Preview makes the textual names unambiguous, including triplets.
-                box_layout.addWidget(check)
-                box_layout.addWidget(RhythmPreview(pattern))
+                column = index % 3 if family == "ternary" else 0
+                row_index = index // 3 if family == "ternary" else index
+                pattern_grid.addWidget(check, row_index * 2, column)
+                pattern_grid.addWidget(RhythmPreview(pattern), row_index * 2 + 1, column)
                 self.checks[pattern.id] = check
             box_layout.addStretch()
             select.setTristate(True)
             for pattern in patterns:
                 self.checks[pattern.id].stateChanged.connect(
-                    lambda _, g=group, s=select: self.sync_group(g, s))
-            columns.addWidget(box, 1)
+                    lambda _, g=group, s=select, f=family: self.sync_group(g, s, f))
+            if family == "ternary":
+                ternary_lists.addWidget(box)
+            else:
+                columns.addWidget(box, 1)
+            self.list_boxes.append((family, box))
+            box.setVisible(family == "binary")
         layout.addLayout(columns)
+        layout.addLayout(ternary_lists)
+        self.family.currentIndexChanged.connect(self.change_family)
         layout.addWidget(label("Each unit stays intact inside a bar. Incompatible patterns are skipped; if none can fill the bar, you’ll be prompted to adjust your selection.", "subtitle"))
         self.start_button = button("Start sight reading →", self.start_session, True)
         self.start_button.setMinimumHeight(48)
@@ -174,18 +193,31 @@ class MainWindow(QMainWindow):
         scroll.setWidget(page)
         self.stack.addWidget(scroll)
 
-    def sync_group(self, group, select):
-        states = [self.checks[p.id].isChecked() for p in PATTERNS if p.group == group]
+    def sync_group(self, group, select, family):
+        states = [self.checks[p.id].isChecked() for p in ALL_PATTERNS if p.family == family and p.group == group]
         select.setCheckState(Qt.Checked if all(states) else Qt.Unchecked if not any(states) else Qt.PartiallyChecked)
 
     def select_all(self, checked):
-        for check in self.checks.values():
-            check.setChecked(checked)
-
-    def select_group(self, group, checked):
-        for pattern in PATTERNS:
-            if pattern.group == group:
+        for pattern in ALL_PATTERNS:
+            if pattern.family == self.active_family:
                 self.checks[pattern.id].setChecked(checked)
+
+    def select_group(self, group, checked, family):
+        for pattern in ALL_PATTERNS:
+            if pattern.family == family and pattern.group == group:
+                self.checks[pattern.id].setChecked(checked)
+
+    def change_family(self, index):
+        self.family_meters[self.active_family] = (self.numerator.value(), int(self.denominator.currentText()))
+        self.active_family = "ternary" if index else "binary"
+        numerator, denominator = self.family_meters[self.active_family]
+        self.numerator.setMinimum(3 if index else 1)
+        self.numerator.setSingleStep(3 if index else 1)
+        self.numerator.setValue(numerator)
+        self.denominator.setCurrentText(str(denominator))
+        self.denominator.setEnabled(not index)
+        for family, box in self.list_boxes:
+            box.setVisible(family == self.active_family)
 
     def change_mode(self, index):
         if not hasattr(self, "speed_box"):
@@ -245,7 +277,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(page)
 
     def start_session(self):
-        patterns = tuple(p for p in PATTERNS if self.checks[p.id].isChecked())
+        patterns = tuple(p for p in ALL_PATTERNS
+                         if p.family == self.active_family and self.checks[p.id].isChecked())
         meter = Meter(self.numerator.value(), int(self.denominator.currentText()))
         try:
             fill_options(patterns, meter)

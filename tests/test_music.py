@@ -2,10 +2,66 @@ from collections import Counter
 import random
 import unittest
 
-from eurhythmics.music import KEYS, PATTERNS, Exercise, Meter, Note, generate, sounding_notes
+from eurhythmics.music import KEYS, PATTERNS, TERNARY_PATTERNS, Exercise, Meter, Note, generate, sounding_notes
 
 
 class RhythmTests(unittest.TestCase):
+    def test_ternary_vocabulary(self):
+        self.assertEqual([p.notes for p in TERNARY_PATTERNS if p.group == 1], [
+            (36,), (18,), (6, 6, 6), (12, 6), (6, 12), (3, 3, 6, 6),
+            (6, 3, 3, 6), (6, 6, 3, 3), (6, 3, 3, 3, 3),
+            (3, 3, 3, 3, 6), (3, 3, 6, 3, 3), (3, 3, 3, 3, 3, 3),
+            (12, 3, 3), (3, 3, 12)])
+        self.assertTrue(all(not p.triplet and p.family == "ternary" for p in TERNARY_PATTERNS))
+
+    def test_ternary_list_two(self):
+        patterns = [p for p in TERNARY_PATTERNS if p.group == 2]
+        self.assertEqual([p.notes for p in patterns], [
+            (9, 3, 6), (9, 3, 3, 3), (6, 9, 3), (3, 3, 9, 3),
+            (3, 9, 6), (3, 9, 3, 3), (6, 3, 9), (3, 3, 3, 9),
+            (3, 6, 3, 6), (3, 6, 3, 3, 3), (6, 3, 6, 3),
+            (3, 3, 3, 6, 3), (3, 6, 6, 3)])
+        breaks = {(9, 3, 3, 3): [2], (3, 3, 3, 9): [2],
+                  (3, 6, 3, 3, 3): [3], (3, 3, 3, 6, 3): [2]}
+        for pattern in patterns:
+            for numerator in (3, 6, 9, 12):
+                ex = generate([pattern], Meter(numerator, 8), 2, 80, ties=True,
+                              rng=random.Random(2))
+                for unit in {n.unit for n in ex.notes}:
+                    notes = [n for n in ex.notes if n.unit == unit]
+                    self.assertEqual(sum(n.ticks for n in notes), 18)
+                    self.assertEqual([i for i, n in enumerate(notes) if n.secondary_break],
+                                     breaks.get(pattern.notes, []))
+
+    def test_ternary_generation_and_ties(self):
+        for numerator in (3, 6, 9, 12):
+            for melodic in (False, True):
+                ex = generate(TERNARY_PATTERNS, Meter(numerator, 8), 5, 90,
+                              ties=True, melodic=melodic, rng=random.Random(numerator))
+                for bar in range(ex.bars):
+                    self.assertEqual(sum(n.ticks for n in ex.notes if n.bar == bar), numerator * 6)
+                for unit in {n.unit for n in ex.notes}:
+                    self.assertIn(tuple(n.ticks for n in ex.notes if n.unit == unit),
+                                  {p.notes for p in TERNARY_PATTERNS})
+                self.assertFalse(any(n.triplet for n in ex.notes))
+                self.assertEqual(sum(d for _, d, _ in sounding_notes(ex)), ex.ticks)
+                self.assertTrue(any(n.tie_next for n in ex.notes))
+                for left, right in zip(ex.notes, ex.notes[1:]):
+                    if left.tie_next:
+                        self.assertNotEqual(left.unit, right.unit)
+                        self.assertEqual(left.midi, right.midi)
+
+    def test_family_and_meter_restrictions(self):
+        with self.assertRaisesRegex(ValueError, "cannot be mixed"):
+            generate([PATTERNS[1], TERNARY_PATTERNS[1]], Meter(6, 8), 4, 80)
+        for meter in (Meter(4, 4), Meter(3, 4), Meter(4, 8), Meter(2, 2)):
+            with self.assertRaisesRegex(ValueError, "Ternary rhythms require"):
+                generate(TERNARY_PATTERNS, meter, 4, 80)
+        with self.assertRaisesRegex(ValueError, "cannot fill"):
+            generate([TERNARY_PATTERNS[0]], Meter(3, 8), 4, 80)
+        ex = generate([TERNARY_PATTERNS[0]], Meter(6, 8), 2, 80)
+        self.assertEqual([n.ticks for n in ex.notes], [36, 36])
+
     def test_exact_vocabulary(self):
         self.assertEqual(Counter(p.group for p in PATTERNS), {1: 5, 2: 8, 3: 5})
         self.assertEqual(len(set(p.notes for p in PATTERNS)), 18)

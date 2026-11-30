@@ -34,19 +34,25 @@ The `.bat` launcher is Windows-only; use the Terminal commands on macOS. The app
 
 ## Rhythm vocabulary
 
-All 18 units are individually selectable and previewed in notation:
+Choose **Binary** or **Ternary** in Practice settings for either sight reading or dictation. An exercise uses only the selected family; binary and ternary patterns cannot be mixed. Your rhythm selections and meter are remembered separately for each family while the app is open.
+
+All 45 units are individually selectable and previewed in notation:
 
 | List | Units |
 | --- | --- |
-| 1 — five patterns | Half; quarter; two eighths; three eighth-note triplets; four sixteenths |
-| 2 — eight patterns | Dotted quarter + eighth; dotted quarter + two sixteenths; eighth + dotted quarter; two sixteenths + dotted quarter; eighth + quarter + eighth; two sixteenths + quarter + eighth; eighth + quarter + two sixteenths; two sixteenths + quarter + two sixteenths |
-| 3 — five patterns | Eighth + two sixteenths; two sixteenths + eighth; sixteenth + eighth + sixteenth; dotted eighth + sixteenth; sixteenth + dotted eighth |
+| Binary 1 — five patterns | Half; quarter; two eighths; three eighth-note triplets; four sixteenths |
+| Binary 2 — eight patterns | Dotted quarter + eighth; dotted quarter + two sixteenths; eighth + dotted quarter; two sixteenths + dotted quarter; eighth + quarter + eighth; two sixteenths + quarter + eighth; eighth + quarter + two sixteenths; two sixteenths + quarter + two sixteenths |
+| Binary 3 — five patterns | Eighth + two sixteenths; two sixteenths + eighth; sixteenth + eighth + sixteenth; dotted eighth + sixteenth; sixteenth + dotted eighth |
+| Ternary 1 — fourteen patterns | Dotted half; dotted quarter; three ordinary eighths (not a triplet); quarter + eighth; eighth + quarter; two sixteenths + two eighths; eighth + two sixteenths + eighth; two eighths + two sixteenths; eighth + four sixteenths; four sixteenths + eighth; two sixteenths + eighth + two sixteenths; six sixteenths; quarter + two sixteenths; two sixteenths + quarter |
+| Ternary 2 — thirteen patterns | Dotted eighth + sixteenth + eighth; dotted eighth + sixteenth + two sixteenths; eighth + dotted eighth + sixteenth; two sixteenths + dotted eighth + sixteenth; sixteenth + dotted eighth + eighth; sixteenth + dotted eighth + two sixteenths; eighth + sixteenth + dotted eighth; two sixteenths + sixteenth + dotted eighth; sixteenth + eighth + sixteenth + eighth; sixteenth + eighth + sixteenth + two sixteenths; eighth + sixteenth + eighth + sixteenth; two sixteenths + sixteenth + eighth + sixteenth; sixteenth + two eighths + sixteenth |
 
-Each unit stays intact inside a bar. Generation uses exact integer arithmetic and checks that each bar can be filled before starting. Patterns too long for the chosen meter are skipped. Some meters cannot be filled by these units: for example, 3/8 is one and a half quarter notes, while every specified unit lasts one or two quarter notes. The app explains incompatible selections instead of adding rhythms outside the lists.
+Both ternary lists require **3/8, 6/8, 9/8, or 12/8**. Selecting Ternary initially sets 6/8; the numerator advances in threes and the denominator stays at 8. Its three eighths are ordinary beamed eighth notes without a triplet marking. The dotted half lasts two dotted-quarter beats; every other ternary unit lasts one. In List 2 alternatives, a pair replacing an eighth shares a secondary beam, separated from an adjacent standalone sixteenth. Previews and generated scores preserve these groupings.
+
+Each unit stays intact inside a bar. Generation uses exact integer arithmetic and checks that each bar can be filled before starting. Patterns too long for the chosen meter are skipped. For example, 3/8 works with ternary units but cannot be filled by the binary units, and dotted halves alone cannot fill 3/8 or 9/8. The app explains incompatible selections instead of adding rhythms outside the lists.
 
 Ties join only the final note of one unit to the first note of the next, including across barlines and score systems. Tied notes share a pitch and play as one sustained sound. When enabled, ties appear at random boundaries, with at least one if a boundary exists.
 
-The tempo number always measures **quarter notes per minute**. The metronome clicks the denominator unit in simple meters and dotted quarters in 6/8, 9/8, and 12/8. Dictation chooses among all 15 conventional major and 15 natural-minor key signatures, with notes in C4–A5. The reveal includes the key signature, tempo, beams, dots, triplets, and ties.
+The tempo number always measures **quarter notes per minute**. The metronome clicks the denominator unit in simple meters and dotted quarters in 3/8, 6/8, 9/8, and 12/8. Dictation chooses among all 15 conventional major and 15 natural-minor key signatures, with notes in C4–A5. The reveal includes the key signature, tempo, beams, dots, triplets, and ties.
 
 Audio is synthesized locally as WAV and played through Qt Multimedia. No MIDI configuration, soundfont, or network connection is needed. Dictation is self-checking with paper transcription; it does not grade microphone input or typed answers.
 

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtGui import QFontDatabase
 from eurhythmics.app import MainWindow, STYLE
-from eurhythmics.music import KEYS, PATTERNS, Meter, generate
+from eurhythmics.music import KEYS, PATTERNS, TERNARY_PATTERNS, Meter, generate
 
 
 def main():
@@ -86,6 +86,41 @@ def main():
         app.processEvents()
         window.grab().save(str(output / f"width-{width}.png"))
     window.exit_session()
+    binary_selection = {p.id: window.checks[p.id].isChecked() for p in PATTERNS}
+    window.family.setCurrentIndex(1)
+    assert window.denominator.currentText() == "8"
+    assert not window.denominator.isEnabled()
+    window.select_all(False)
+    assert not any(window.checks[p.id].isChecked() for p in TERNARY_PATTERNS)
+    assert all(window.checks[k].isChecked() == v for k, v in binary_selection.items())
+    window.select_all(True)
+    window.select_group(2, False, "ternary")
+    assert all(window.checks[p.id].isChecked() == (p.group == 1) for p in TERNARY_PATTERNS)
+    window.select_group(2, True, "ternary")
+    assert len([box for family, box in window.list_boxes if family == "ternary" and not box.isHidden()]) == 2
+    app.processEvents()
+    window.grab().save(str(output / "ternary-setup.png"))
+    for mode in (0, 1):
+        window.mode.setCurrentIndex(mode)
+        for numerator in (3, 6, 9, 12):
+            window.numerator.setValue(numerator)
+            window.start_session()
+            app.processEvents()
+            assert all(p.family == "ternary" for p in window.session["patterns"])
+            assert window.exercise.meter == Meter(numerator, 8)
+            assert window.score.hidden_answer == bool(mode)
+            if mode:
+                window.reveal_button.click()
+            window.grab().save(str(output / f"ternary-mode-{mode}-{numerator}-8.png"))
+            window.exit_session()
+    for pattern in TERNARY_PATTERNS:
+        ex = generate([pattern], Meter(6, 8), 3, 80, True, rng=random.Random(5))
+        window.score.set_exercise(ex)
+        app.processEvents()
+        window.score.grab().save(str(output / f"pattern-{pattern.id}.png"))
+    window.family.setCurrentIndex(0)
+    assert window.denominator.isEnabled()
+    assert window.numerator.value() == 4
     window.close()
     print(f"PyQt5 interface checks passed. Previews: {output}")
 

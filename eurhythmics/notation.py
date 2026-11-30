@@ -44,7 +44,7 @@ def draw_unit(p, positions, notes, top):
     p.save()
     stem_ends = []
     for (x, y), note in zip(positions, notes):
-        draw_head(p, x, y, note.ticks == 24)
+        draw_head(p, x, y, note.ticks in (24, 36))
         # Ledger lines below/above the five-line staff.
         p.setPen(QPen(INK, 1))
         for ledger in range(1, 5):
@@ -55,7 +55,7 @@ def draw_unit(p, positions, notes, top):
         stem_ends.append(end)
         p.setPen(QPen(INK, 1.4))
         p.drawLine(QPointF(x + 5, y), QPointF(x + 5, end))
-        if note.ticks in (9, 18):
+        if note.ticks in (9, 18, 36):
             p.setBrush(INK)
             p.drawEllipse(QPointF(x + 11, y - 5 if (y - top) % 10 == 0 else y), 1.8, 1.8)
 
@@ -93,11 +93,17 @@ def draw_unit(p, positions, notes, top):
                 if notes[i].ticks != 3:
                     continue
                 x = positions[i][0] + 5
-                if loc + 1 < len(group) and notes[group[loc + 1]].ticks == 3:
+                joins_next = (loc + 1 < len(group) and notes[group[loc + 1]].ticks == 3
+                              and not notes[group[loc + 1]].secondary_break)
+                joins_previous = (loc > 0 and notes[group[loc - 1]].ticks == 3
+                                  and not notes[i].secondary_break)
+                if joins_next:
                     end = positions[group[loc + 1]][0] + 5
                     p.fillRect(QRectF(x, beam_y + 7, end - x, 3), INK)
-                elif loc == 0 or notes[group[loc - 1]].ticks != 3:
+                elif not joins_previous:
                     direction = 1 if loc < len(group) - 1 else -1
+                    if loc + 1 < len(group) and notes[group[loc + 1]].secondary_break:
+                        direction = -1
                     p.fillRect(QRectF(x if direction == 1 else x - 9, beam_y + 7, 9, 3), INK)
     if notes and notes[0].triplet:
         left, right = positions[0][0] + 5, positions[-1][0] + 5
@@ -111,7 +117,7 @@ class RhythmPreview(QWidget):
     def __init__(self, pattern, parent=None):
         super().__init__(parent)
         self.pattern = pattern
-        self.setFixedSize(140, 68)
+        self.setFixedSize(max(140, 32 + (len(pattern.notes) - 1) * 27), 68)
         self.setToolTip(pattern.name)
 
     def paintEvent(self, event):
@@ -121,7 +127,9 @@ class RhythmPreview(QWidget):
         p.translate(0, 8)
         count = len(self.pattern.notes)
         positions = [(16 + i * 27, 48) for i in range(count)]
-        notes = [Note(0, duration, 0, 0, triplet=self.pattern.triplet) for duration in self.pattern.notes]
+        notes = [Note(0, duration, 0, 0, triplet=self.pattern.triplet,
+                      secondary_break=i in self.pattern.secondary_breaks)
+                 for i, duration in enumerate(self.pattern.notes)]
         draw_unit(p, positions, notes, 28)
 
 
